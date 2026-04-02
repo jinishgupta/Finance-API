@@ -1,0 +1,1024 @@
+{
+  "info": {
+    "_postman_id": "8ef4b419-67f7-4cef-8326-79b1a7dc926c",
+    "name": "Finance API",
+    "description": "# Finance API\n\nA role-based finance data management API built with Node.js, Express, and PostgreSQL.\n\n## Setup\n\n1. Import this collection into Postman using the environment file (Finance-API.postman_environment.json).\n2. Create a new Environment in Postman with the variables mentioned in the table below.\n    \n3. Select that environment from the top-right dropdown in Postman.\n    \n4. Start the server locally with `npm start` (default port: 3000).\n    \n5. Use the **Collection Runner** to run all requests in order end to end.\n    \n\n| Variable | Initial Value | Notes |\n| --- | --- | --- |\n| `BASE_URL` | `http://localhost:3000/api` | Change port if your server differs |\n| `token` | (leave empty) | Auto-filled on every login request |\n| `admin_token` | (leave empty) | Auto-filled on admin login |\n| `admin_id` | (leave empty) | Auto-filled on admin login |\n| `analyst_token` | (leave empty) | Auto-filled on analyst login |\n| `viewer_token` | (leave empty) | Auto-filled on viewer login |\n| `transaction_id` | (leave empty) | Auto-filled after create #1 |\n| `transaction_id_2` | (leave empty) | Auto-filled after create #2 |\n| `registered_user_id` | (leave empty) | Auto-filled after register |\n\n## Seeded credentials\n\nThese users are inserted automatically when the server starts for the first time:\n\n| Role | Email | Password |\n| --- | --- | --- |\n| Admin | [admin@finance.com](https://mailto:admin@finance.com) | admin123 |\n| Analyst | [analyst@finance.com](https://mailto:analyst@finance.com) | analyst123 |\n| Viewer | [viewer@finance.com](https://mailto:viewer@finance.com) | viewer123 |\n\n## How token passing works\n\nYou do not need to manually copy or paste any token. Every login request has  \na post-response script that automatically saves the JWT to the environment.  \nThe `{{TOKEN}}` variable is overwritten on each login so the active token always  \nbelongs to the most recently logged-in user. Role-specific tokens (`admin_token`,  \n`analyst_token`, `viewer_token`) are also saved separately so they can be  \nreferenced independently if needed.\n\n## Run order matters\n\nRequests are ordered so that IDs and tokens flow automatically from one request  \nto the next. Do not reorder them in the Collection Runner. Destructive actions  \nsuch as soft delete and user deactivation are placed at the end intentionally  \nso they do not break earlier read and update tests.\n\n## RBAC test requests\n\nSome requests are intentionally expected to return 4xx responses. These are not  \nbroken, they are verifying that access control is enforced correctly:\n\n| Request | Expected | What it proves |\n| --- | --- | --- |\n| Analyst tries to delete transaction | 403 | Analyst cannot delete |\n| Viewer tries to create transaction | 403 | Viewer cannot create |\n| Get transaction after soft delete | 404 | Soft delete hides the record |",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "53397155"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Register succeeds\", () => pm.response.to.have.status(201))\r",
+                  "pm.environment.set(\"registered_user_id\", res.data.id)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"name\": \"Runner Test User\",\r\n  \"email\": \"runner@test.com\",\r\n  \"password\": \"runner123\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/auth/register",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Admin login succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.environment.set(\"TOKEN\", res.data.token)\r",
+                  "pm.environment.set(\"admin_token\", res.data.token)\r",
+                  "pm.environment.set(\"admin_id\", res.data.user.id)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"email\": \"admin@finance.com\",\r\n    \"password\": \"admin123\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/auth/login",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Logs in as admin and saves the JWT token automatically to the {{token}} environment variable via the post-response script.  \nRun this before any protected request."
+          },
+          "response": []
+        },
+        {
+          "name": "Get User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Get current user succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"User is admin\", () => {\r",
+                  "  const res = pm.response.json()\r",
+                  "  pm.expect(res.data.role).to.eql(\"admin\")\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/auth/me",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Handles registration, login, and current user. Login requests auto-save the JWT token to the environment."
+    },
+    {
+      "name": "Transactions",
+      "item": [
+        {
+          "name": "Create Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Transaction created\", () => pm.response.to.have.status(201))\r",
+                  "pm.environment.set(\"transaction_id\", res.data.id)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"amount\": 5000,\r\n  \"type\": \"income\",\r\n  \"category\": \"Salary\",\r\n  \"date\": \"2025-01-01\",\r\n  \"description\": \"January salary\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/transactions",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Transaction 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Transaction 2 created\", () => pm.response.to.have.status(201))\r",
+                  "pm.environment.set(\"transaction_id_2\", res.data.id)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"amount\": 1200,\r\n  \"type\": \"expense\",\r\n  \"category\": \"Rent\",\r\n  \"date\": \"2025-01-05\",\r\n  \"description\": \"January rent\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/transactions",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"List returns 200\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Has transactions\", () => {\r",
+                  "  const res = pm.response.json()\r",
+                  "  pm.expect(res.data.length).to.be.above(0)\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Transaction with Filters",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Filter works\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"All results are income\", () => {\r",
+                  "    const res = pm.response.json()\r",
+                  "    res.data.forEach(tx => pm.expect(tx.type).to.eql(\"income\"))\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions?type=income",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "income"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Single Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Get single succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Correct transaction returned\", () => {\r",
+                  "    const res = pm.response.json()\r",
+                  "    pm.expect(res.data.category).to.eql(\"Salary\")\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions/{{transaction_id}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transaction_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Update succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Amount was updated\", () => {\r",
+                  "  const res = pm.response.json()\r",
+                  "  pm.expect(res.data.amount).to.eql(5500.00)\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"amount\": 5500,\r\n  \"description\": \"Updated salary amount\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/transactions/{{transaction_id}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transaction_id}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Full CRUD with filtering and pagination. Role-restricted — analysts can create/edit, only admin can delete."
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Summary returns 200\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Has all summary fields\", () => {\r",
+                  "    const res = pm.response.json()\r",
+                  "    pm.expect(res.data).to.have.property(\"total_income\")\r",
+                  "    pm.expect(res.data).to.have.property(\"total_expense\")\r",
+                  "    pm.expect(res.data).to.have.property(\"balance\")\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/dashboard/summary",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "dashboard",
+                "summary"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"By category returns 200\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Returns array\", () => {\r",
+                  "    const res = pm.response.json()\r",
+                  "    pm.expect(res.data).to.be.an(\"array\")\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/dashboard/by-category",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "dashboard",
+                "by-category"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Trends",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Trends returns 200\", () => pm.response.to.have.status(200))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/dashboard/trends?period=monthly",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "dashboard",
+                "trends"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "monthly"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recents",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Recent returns 200\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Returns max 5 items\", () => {\r",
+                  "    const res = pm.response.json()\r",
+                  "    pm.expect(res.data.length).to.be.at.most(5)\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/dashboard/recent?limit=5",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "dashboard",
+                "recent"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Aggregated analytics endpoints. Accessible by all roles. All queries run at the database level."
+    },
+    {
+      "name": "Analyst",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Analyst login succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.environment.set(\"TOKEN\", res.data.token)\r",
+                  "pm.environment.set(\"analyst_token\", res.data.token)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"email\": \"analyst@finance.com\",\r\n  \"password\": \"analyst123\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/auth/login",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Analyst CAN create transactions\", () => pm.response.to.have.status(201))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"amount\": 800,\r\n  \"type\": \"expense\",\r\n  \"category\": \"Utilities\",\r\n  \"date\": \"2025-01-10\",\r\n  \"description\": \"Analyst created this\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/transactions",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Analyst CANNOT delete - gets 403\", () => pm.response.to.have.status(403))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions/{{transaction_id_2}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transaction_id_2}}"
+              ]
+            },
+            "description": "This request is expected to return 403 Forbidden.  \nThe test passes when the server correctly blocks an analyst from deleting a transaction. This verifies RBAC is enforced."
+          },
+          "response": []
+        }
+      ],
+      "description": "Login as analyst to verify that analyst can only create, view transactions."
+    },
+    {
+      "name": "Viewer",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Viewer login succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.environment.set(\"TOKEN\", res.data.token)\r",
+                  "pm.environment.set(\"viewer_token\", res.data.token)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"email\": \"viewer@finance.com\",\r\n  \"password\": \"viewer123\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/auth/login",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "View Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Viewer CAN read transactions\", () => pm.response.to.have.status(200))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Viewer CANNOT create - gets 403\", () => pm.response.to.have.status(403))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"amount\": 100,\r\n  \"type\": \"income\",\r\n  \"category\": \"Test\",\r\n  \"date\": \"2025-01-01\",\r\n  \"description\": \"Viewer trying to create\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/transactions",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "This request is expected to return 403 Forbidden.  \nVerifies that a viewer role cannot create transactions."
+          },
+          "response": []
+        }
+      ],
+      "description": "Login as viewer to verify that viewer can only view transactions."
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json()\r",
+                  "pm.test(\"Admin re-login succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.environment.set(\"TOKEN\", res.data.token)"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"email\": \"admin@finance.com\",\r\n  \"password\": \"admin123\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/auth/login",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Admin CAN delete - gets 200\", () => pm.response.to.have.status(200))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions/{{transaction_id}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transaction_id}}"
+              ]
+            },
+            "description": "Soft deletes the transaction by setting is_deleted = true in the database.  \nThe record is NOT removed from the database. The next request (Get deleted transaction) confirms it returns 404."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Deleted Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Deleted transaction returns 404\", () => pm.response.to.have.status(404))"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/transactions/{{transaction_id}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transaction_id}}"
+              ]
+            },
+            "description": "Expected to return 404. Confirms the soft delete worked, the API correctly hides deleted records from all read endpoints."
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Users",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"List users returns 200\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Has users\", () => {\r",
+                  "  const res = pm.response.json()\r",
+                  "  pm.expect(res.data.length).to.be.above(0)\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/users",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update roles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Role update succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Role changed to analyst\", () => {\r",
+                  "  const res = pm.response.json()\r",
+                  "  pm.expect(res.data.role).to.eql(\"analyst\")\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"role\": \"analyst\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/users/{{registered_user_id}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "users",
+                "{{registered_user_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Deactivate User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Deactivation succeeds\", () => pm.response.to.have.status(200))\r",
+                  "pm.test(\"Status is inactive\", () => {\r",
+                  "  const res = pm.response.json()\r",
+                  "  pm.expect(res.data.status).to.eql(\"inactive\")\r",
+                  "})"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"status\": \"inactive\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/users/{{registered_user_id}}",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "users",
+                "{{registered_user_id}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Login as admin again to verify the rest of admin functions like delete a transaction, change role/status of a user."
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{TOKEN}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ]
+}

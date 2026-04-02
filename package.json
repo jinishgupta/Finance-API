@@ -1,0 +1,25 @@
+{
+  "name": "zorvyn-backend",
+  "version": "1.0.0",
+  "description": "This is a production-ready REST API backend for managing financial transactions. The platform provides user authentication, Role-Based Access Control (RBAC), and analytical dashboards with deep filtering/pagination capabilities.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "seed": "node src/database/seed.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.0",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.20.0",
+    "zod": "^4.3.6"
+  }
+}
